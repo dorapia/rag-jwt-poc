@@ -1,0 +1,9 @@
+anthropic==2.20.0
+fastapi==0.168.4
+PyJWT==2.15.1
+python-dotenv==1.2.4
+requests==2.34.2
+sentence-transformers==6.3.0
+sqlite-vec==0.1.9
+streamlit==1.68.0
+uvicorn==0.58.0

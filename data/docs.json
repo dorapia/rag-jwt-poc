@@ -1,0 +1,14 @@
+[
+ {"id": 1, "file": "common1.md", "title": "휴가·근무 규정", "dept": "common", "level": 1},
+ {"id": 2, "file": "common2.md", "title": "팀장 결재 지침", "dept": "common", "level": 2},
+ {"id": 3, "file": "common3.md", "title": "임원 경영 계획", "dept": "common", "level": 3},
+ {"id": 4, "file": "hr1.md", "title": "채용 절차", "dept": "hr", "level": 1},
+ {"id": 5, "file": "hr2.md", "title": "인사 평가 기준", "dept": "hr", "level": 2},
+ {"id": 6, "file": "hr3.md", "title": "급여 테이블", "dept": "hr", "level": 3},
+ {"id": 7, "file": "finance1.md", "title": "경비 처리 안내", "dept": "finance", "level": 1},
+ {"id": 8, "file": "finance2.md", "title": "부서 예산 편성", "dept": "finance", "level": 2},
+ {"id": 9, "file": "finance3.md", "title": "자금·투자 계획", "dept": "finance", "level": 3},
+ {"id": 10, "file": "dev1.md", "title": "개발 환경 안내", "dept": "dev", "level": 1},
+ {"id": 11, "file": "dev2.md", "title": "배포 절차", "dept": "dev", "level": 2},
+ {"id": 12, "file": "dev3.md", "title": "운영 서버 접근·장애 대응", "dept": "dev", "level": 3}
+]

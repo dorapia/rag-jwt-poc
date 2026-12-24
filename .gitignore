@@ -1,0 +1,31 @@
+# 비밀 값 (API 키) - 절대 커밋 금지
+.env
+
+# 가상환경
+.venv/
+
+# 파이썬 캐시
+__pycache__/
+*.pyc
+
+# 내려받은 원문과 생성된 DB (스크립트로 다시 만들 수 있음)
+data/raw/
+data/*.db
+data/fetch_report.json
+data/ingest_report.json
+data/ingest_error.txt
+data/verify_report.json
+data/verify_error.txt
+data/rank_report.json
+
+# 로컬 확인용 결과 파일
+env_check.txt
+*.log
+
+# Streamlit 로컬 설정
+.streamlit/secrets.toml
+
+# 사용자·세션·감사 로그 DB
+data/app.db
+data/verify_report.json
+data/pip_install.log
