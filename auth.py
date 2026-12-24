@@ -49,7 +49,7 @@ def secret() -> str:
 
 
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)  # 요청마다 새 연결이고, FastAPI 가 다른 스레드로 넘긴다
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn

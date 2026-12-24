@@ -7,7 +7,7 @@ JWT 로 로그인한 사용자의 **부서와 등급**에 따라 검색되는 �
 
 ```mermaid
 flowchart LR
-  U[사용자 / 관리자] --> S[Streamlit :8501]
+  U[사용자 / 관리자] --> S[웹 화면: web/]
   S -- "JWT" --> A[FastAPI :8000]
   A --> P[(app.db: 사용자, 세션, 감사 로그)]
   A -- "허용 문서만 검색" --> R[(rag.db: sqlite-vec)]
@@ -16,7 +16,7 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-  participant S as Streamlit
+  participant S as 웹 화면
   participant A as FastAPI
   participant D as SQLite
   participant C as Claude
@@ -51,7 +51,10 @@ sequenceDiagram
 
 1. `setup.bat` 실행: 가상환경, 패키지, JWT 서명 키, 문서 적재, 시연 계정
 2. `.env` 의 `ANTHROPIC_API_KEY=` 뒤에 Claude API 키 입력
-3. `run.bat` 실행 후 <http://127.0.0.1:8501>
+3. `run.bat` 실행 후 <http://127.0.0.1:8000>
+
+화면은 `web/`(HTML·CSS·JS, 빌드 없음)이고 API 서버가 함께 띄운다. 대화 목록, 인용 원문 패널, 관리자 화면이 있다. 대화와 토큰은 메모리에만 있어 새로고침하면 사라진다.
+이전 Streamlit 화면(`app.py`)도 <http://127.0.0.1:8501> 에서 계속 쓸 수 있다.
 
 계정: `hr1`-`hr3`, `finance1`-`finance3`, `dev1`-`dev3`, `admin`. 비밀번호는 모두 `demo1234!` (로컬 시연 전용).
 

@@ -1,0 +1,64 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 15px/1.6 system-ui, "Malgun Gothic", sans-serif; color: #18181b; background: #fff; }
+button, input, select { font: inherit; color: inherit; }
+button, select { border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; padding: 6px 14px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: #18181b; border-color: #18181b; color: #fff; }
+input { border: 1px solid #e4e4e7; border-radius: 8px; padding: 8px 12px; }
+h2 { font-size: 14px; margin: 0 0 12px; }
+ul { list-style: none; margin: 0; padding: 0; }
+.muted { color: #71717a; font-size: 13px; }
+.card { border: 1px solid #e4e4e7; border-radius: 12px; box-shadow: 0 1px 3px #0000000d; background: #fff; }
+.notice { color: #b91c1c; margin: 0; min-height: 1em; }
+.badge { display: inline-block; border: 1px solid; border-radius: 6px; padding: 0 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.l1 { color: #166534; background: #f0fdf4; border-color: #dcfce7; }
+.l2 { color: #1e40af; background: #eff6ff; border-color: #dbeafe; }
+.l3 { color: #991b1b; background: #fef2f2; border-color: #fee2e2; }
+
+.login { display: flex; flex-direction: column; gap: 14px; width: min(360px, 92vw); margin: 12vh auto; padding: 28px; }
+.login h1 { font-size: 20px; margin: 0; }
+.login label { display: flex; flex-direction: column; gap: 4px; }
+
+#app { display: grid; grid-template: "head head head" 60px "nav main aside" 1fr / 256px 1fr 360px; height: 100dvh; }
+header { grid-area: head; display: flex; align-items: center; gap: 16px; padding: 0 20px; border-bottom: 1px solid #e4e4e7; white-space: nowrap; overflow-x: auto; }
+.spacer { flex: 1; }
+.perm { display: flex; align-items: center; gap: 10px; border: 1px solid #e4e4e7; border-radius: 8px; padding: 4px 12px; font-size: 14px; }
+.perm.changed { border-color: #f59e0b; background: #fffbeb; }
+nav { grid-area: nav; background: #fafafa; border-right: 1px solid #e4e4e7; padding: 16px; overflow-y: auto; }
+nav > button { width: 100%; margin-bottom: 12px; }
+#chats button { width: 100%; border: 0; background: none; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#chats button[aria-current="true"] { background: #e9e9eb; }
+nav h2 { margin-top: 28px; }
+main { grid-area: main; min-height: 0; }
+#chat { display: flex; flex-direction: column; }
+#messages { flex: 1; overflow-y: auto; padding: 24px max(20px, calc(50% - 380px)); display: flex; flex-direction: column; gap: 16px; }
+.question { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; border-radius: 14px; padding: 8px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer { padding: 16px; }
+.answer > p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.link { border: 0; background: none; padding: 0; text-decoration: underline; text-align: left; }
+.sources { border: 1px solid #e4e4e7; border-radius: 8px; margin-top: 8px; }
+.sources li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 13px; }
+.sources li + li { border-top: 1px solid #e4e4e7; }
+.sources .badge { min-width: 72px; text-align: center; }
+#ask { display: flex; gap: 8px; border-top: 1px solid #e4e4e7; padding: 14px max(20px, calc(50% - 380px)); }
+#ask input { flex: 1; min-width: 0; }
+aside { grid-area: aside; border-left: 1px solid #e4e4e7; padding: 24px 20px; overflow-y: auto; }
+dl { display: grid; grid-template-columns: 80px 1fr; gap: 6px 12px; margin: 0; padding: 16px; font-size: 13px; }
+dt { color: #71717a; }
+dd { margin: 0; }
+.quote { border-top: 1px solid #e4e4e7; margin: 0; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#admin { overflow: auto; padding: 24px; grid-column: 2 / -1; }
+#admin h2 { font-size: 18px; margin-top: 24px; }
+#admin table { border-collapse: collapse; width: 100%; font-size: 13px; }
+#admin th, #admin td { border-bottom: 1px solid #e4e4e7; padding: 6px 10px; text-align: left; vertical-align: middle; }
+#admin details { border: 1px solid #e4e4e7; border-radius: 8px; padding: 8px 14px; margin-bottom: 8px; }
+#admin .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.levels button { border-radius: 0; padding: 2px 14px; }
+.levels button[aria-pressed="true"] { background: #fef2f2; border-color: #dc2626; color: #b91c1c; }
+
+@media (max-width: 1000px) {
+  #app { grid-template: "head" 60px "nav" auto "main" 70vh "aside" auto / 1fr; height: auto; }
+  #admin { grid-column: auto; }
+}

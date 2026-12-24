@@ -10,6 +10,7 @@ import anthropic
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 import auth
@@ -135,6 +136,15 @@ def blocked_type(question: str) -> str | None:
     return next((kind for kind, words in rules.items() if any("".join(w.split()) in squeezed for w in words)), None)
 
 
+def chunk_info(conn) -> dict[int, dict]:
+    """청크 id 별 문서 제목, 부서, 현재 등급, 절, 문서 안 순서. 권한 확인을 통과한 청크에만 쓴다."""
+    return {
+        c["id"]: {"title": d["title"], "dept": d["dept"], "level": c["level"], "section": c["section"], "position": n}
+        for d in auth.catalog(conn)
+        for n, c in enumerate(d["chunks"], 1)
+    }
+
+
 @app.post("/ask")
 def ask(body: Question, user=Depends(current_user), conn=Depends(db)):
     who = {"dept": user["dept"], "level": user["level"], "question": body.question}
@@ -159,8 +169,9 @@ def ask(body: Question, user=Depends(current_user), conn=Depends(db)):
         grounded=result["grounded"], failed=result["failed"],
     )
     # 원문은 여기서 보내지 않는다. 화면이 열 때마다 /chunks/{id} 로 권한을 다시 확인해 받는다.
+    info = chunk_info(conn)
     sources = [
-        {"chunk_id": s["chunk_id"], "title": s["title"], "distance": s["distance"], "cited": i in result["cited"]}
+        {**info[s["chunk_id"]], "chunk_id": s["chunk_id"], "distance": s["distance"], "cited": i in result["cited"]}
         for i, s in enumerate(result["sources"], 1)
     ]
     return {"answer": result["answer"], "grounded": result["grounded"], "sources": sources}
@@ -184,7 +195,7 @@ def chunk(chunk_id: int, user=Depends(current_user), conn=Depends(db)):
     found = readable_chunks(conn, user, [chunk_id])
     if chunk_id not in found:
         raise HTTPException(403, "이 청크를 볼 권한이 없습니다.")  # 없는 청크도 같은 응답
-    return {"text": found[chunk_id]}
+    return {**chunk_info(conn)[chunk_id], "text": found[chunk_id]}
 
 
 @app.post("/access-check")
@@ -266,3 +277,7 @@ def patch_chunk(chunk_id: int, body: LevelPatch, admin=Depends(admin_user), conn
 def audit_log(_admin=Depends(admin_user), conn=Depends(db)):
     rows = conn.execute("select ts, username, event, detail from audit order by id desc limit 200")
     return [dict(r) for r in rows]
+
+
+# 웹 화면. 위의 API 경로가 먼저 잡히도록 맨 끝에 둔다.
+app.mount("/", StaticFiles(directory=rag.ROOT / "web", html=True), name="web")

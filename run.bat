@@ -6,7 +6,7 @@ set PYTHONUTF8=1
 
 if not exist "data\rag.db" goto missing
 start "RAG API" ".venv\Scripts\python.exe" -m uvicorn api:app --host 127.0.0.1 --port 8000
-start "" cmd /c "timeout /t 20 >nul & start http://127.0.0.1:8501"
+start "" cmd /c "timeout /t 20 >nul & start http://127.0.0.1:8000"
 ".venv\Scripts\python.exe" -m streamlit run app.py --server.headless true --server.address 127.0.0.1 --server.port 8501
 exit /b 0
 

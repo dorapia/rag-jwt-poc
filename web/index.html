@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>사내 문서 챗봇</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <form id="login" class="card login">
+    <h1>사내 문서 챗봇</h1>
+    <p id="notice" class="notice" role="alert"></p>
+    <label>아이디 <input name="username" autocomplete="username" maxlength="64" required></label>
+    <label>비밀번호 <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+    <button class="primary">로그인</button>
+    <p class="muted">시연 계정: hr1-hr3, finance1-finance3, dev1-dev3, admin</p>
+  </form>
+
+  <div id="app" hidden>
+    <header>
+      <strong>사내 문서 챗봇</strong>
+      <span id="perm" class="perm"></span>
+      <span class="muted">벡터 검색 · LLM 답변</span>
+      <span class="spacer"></span>
+      <button id="admin-button" hidden>관리자</button>
+      <span id="who"></span>
+      <button id="logout">로그아웃</button>
+    </header>
+    <nav>
+      <button id="new-chat" class="primary">새 대화</button>
+      <ul id="chats"></ul>
+      <h2>볼 수 있는 문서</h2>
+      <ul id="docs" class="muted"></ul>
+    </nav>
+    <main id="chat">
+      <div id="messages"></div>
+      <form id="ask">
+        <input id="question" maxlength="1000" placeholder="사내 문서에 대해 물어보세요" autocomplete="off" aria-label="질문" required>
+        <button class="primary">질문</button>
+      </form>
+    </main>
+    <main id="admin" hidden></main>
+    <aside>
+      <h2>인용 원문</h2>
+      <div id="source"></div>
+    </aside>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

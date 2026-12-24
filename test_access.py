@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import time
 from pathlib import Path
 
@@ -123,6 +124,26 @@ def test_chunk_and_document_levels():
     assert client.patch(f"/admin/documents/{doc_id}", json={"level": 2}, headers=admin).status_code == 200
     assert client.get(path, headers=h).status_code == 200
     assert client.patch(f"/admin/documents/{doc_id}", json={"level": 4}, headers=admin).status_code == 422
+
+
+def test_web_front_and_source_info():
+    assert "app.js" in client.get("/").text
+    assert client.get("/app.js").status_code == client.get("/style.css").status_code == 200
+    assert client.get("/admin/users").status_code == 401  # 화면을 붙여도 API 보호는 그대로
+    assert client.get("/../.env").status_code == 404
+    h = headers("hr3")
+    source = ask(h)["sources"][0]
+    detail = client.get(f"/chunks/{source['chunk_id']}", headers=h).json()
+    assert all(detail[k] == source[k] for k in ("title", "dept", "level", "section", "position"))
+    assert detail["text"]
+
+
+def test_connection_crosses_threads():
+    # FastAPI 는 연결을 연 스레드와 다른 스레드에서 쓸 수 있다. 동시 요청 때 500 이 났던 원인.
+    conn = auth.connect()
+    with ThreadPoolExecutor(1) as pool:
+        assert pool.submit(lambda: conn.execute("select 1").fetchone()[0]).result() == 1
+    conn.close()
 
 
 def test_bad_tokens():
