@@ -33,6 +33,7 @@ create table if not exists sessions (
 create table if not exists refresh_tokens (
     hash text primary key, session_id text not null, used integer not null default 0
 );
+create table if not exists levels (key text primary key, level integer not null);
 create table if not exists audit (
     id integer primary key, ts text not null default (datetime('now', 'localtime')),
     username text, event text not null, detail text not null
@@ -149,12 +150,46 @@ def refresh(conn: sqlite3.Connection, refresh_token: str) -> dict | None:
     return _issue(conn, user["id"], row["session_id"]) if user else None
 
 
-# ── 문서 열람 규칙 ──
-def allowed_docs(user) -> list[dict]:
-    """(공통 문서 또는 내 부서 문서) 이면서 내 등급 이상이 아닌 것. 목록에 없는 문서는 누구도 못 본다."""
+# ── 문서·청크 열람 규칙 ──
+def chunk_key(doc_id: int, text: str) -> str:
+    """청크 등급을 저장하는 열쇠. 다시 적재해 id 가 바뀌어도 본문이 같으면 유지된다."""
+    return f"chunk:{doc_id}:{_sha(text)}"
+
+
+def catalog(conn: sqlite3.Connection) -> list[dict]:
+    """문서와 청크의 현재 보안등급. 관리자가 바꾼 값이 있으면 그 값, 청크는 문서 등급보다 낮아지지 않는다."""
+    overrides = dict(conn.execute("select key, level from levels").fetchall())
     docs = json.loads(rag.DOCS_PATH.read_text(encoding="utf-8"))
-    return [d for d in docs if d["dept"] in ("common", user["dept"]) and user["level"] >= d["level"]]
+    rag_conn = rag.connect()
+    try:
+        rows = rag_conn.execute("select id, doc_id, section, level, text from chunks order by id").fetchall()
+    finally:
+        rag_conn.close()
+    for doc in docs:
+        doc["level"] = overrides.get(f"doc:{doc['id']}", doc["level"])
+        doc["chunks"] = []
+        for row in rows:
+            if row["doc_id"] == doc["id"]:
+                key = chunk_key(doc["id"], row["text"])
+                level = max(doc["level"], overrides.get(key, row["level"]))
+                doc["chunks"].append({"id": row["id"], "section": row["section"], "level": level, "key": key})
+    return docs
 
 
-def allowed_doc_ids(user) -> list[int]:
-    return [d["id"] for d in allowed_docs(user)]
+def set_level(conn: sqlite3.Connection, key: str, level: int) -> None:
+    with conn:
+        conn.execute("insert or replace into levels(key, level) values (?, ?)", (key, level))
+
+
+def allowed_docs(conn: sqlite3.Connection, user) -> list[dict]:
+    """(공통 또는 내 부서) 문서이면서 내 등급 이하인 것. 청크는 내 등급 이하만 남긴다. 목록에 없으면 누구도 못 본다."""
+    result = []
+    for doc in catalog(conn):
+        if doc["dept"] in ("common", user["dept"]) and user["level"] >= doc["level"]:
+            doc["chunks"] = [c for c in doc["chunks"] if user["level"] >= c["level"]]
+            result.append(doc)
+    return result
+
+
+def allowed_chunk_ids(conn: sqlite3.Connection, user) -> list[int]:
+    return [c["id"] for doc in allowed_docs(conn, user) for c in doc["chunks"]]

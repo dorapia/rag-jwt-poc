@@ -11,7 +11,8 @@ create table documents (id integer primary key, title text not null, file text n
 create table chunks (
     id integer primary key,
     doc_id integer not null references documents(id),
-    chunk_index integer not null,
+    section text not null,
+    level integer not null,
     text text not null
 );
 create virtual table vec_chunks using vec0(
@@ -55,21 +56,42 @@ def chunk_text(text: str, size: int = rag.CHUNK_SIZE, overlap: int = rag.CHUNK_O
     return chunks
 
 
+def split_sections(markdown: str) -> list[tuple[str, int, str]]:
+    """(절 제목, 절 등급, 본문) 목록. `## 제목 {등급:3}` 으로 그 절의 등급을 올린다. 표시가 없으면 1."""
+    head, *parts = re.split(r"^## +", markdown, flags=re.M)
+    sections = [("개요", 1, head.replace("#", " "))]
+    for part in parts:
+        title, _, body = part.partition("\n")
+        mark = re.search(r"\s*\{등급:([123])\}\s*$", title)
+        title = title[: mark.start()] if mark else title.strip()
+        if "{" in title:
+            raise ValueError(f"등급 표시 형식이 잘못됐습니다: {title}")  # 낮은 등급으로 새지 않게 멈춘다
+        sections.append((title, int(mark.group(1)) if mark else 1, f"{title}. {body}"))
+    return sections
+
+
 def main() -> None:
     docs = json.loads(rag.DOCS_PATH.read_text(encoding="utf-8"))
+    rows = []
+    for doc in docs:
+        markdown = (rag.DOCS_DIR / doc["file"]).read_text(encoding="utf-8")
+        # 절을 넘어서 겹치지 않는다. 높은 등급 문장이 낮은 등급 청크에 섞이면 안 된다.
+        chunks = [(title, level, c) for title, level, body in split_sections(markdown) for c in chunk_text(body)]
+        rows.append((doc, chunks))
+        print(f'{doc["dept"]:8} L{doc["level"]} {doc["title"]}: 청크 {len(chunks)}개')
     rag.DB_PATH.unlink(missing_ok=True)
     conn = rag.connect()
     conn.executescript(SCHEMA)
     with conn:
-        for doc in docs:
-            chunks = chunk_text((rag.DOCS_DIR / doc["file"]).read_text(encoding="utf-8").replace("#", " "))
+        for doc, chunks in rows:
             conn.execute("insert into documents values (?, ?, ?)", (doc["id"], doc["title"], doc["file"]))
-            for i, (chunk, vector) in enumerate(zip(chunks, rag.embed_passages(chunks))):
+            vectors = rag.embed_passages([f'{doc["title"]}. {c}' for _, _, c in chunks])
+            for (section, level, chunk), vector in zip(chunks, vectors):
                 cur = conn.execute(
-                    "insert into chunks(doc_id, chunk_index, text) values (?, ?, ?)", (doc["id"], i, chunk)
+                    "insert into chunks(doc_id, section, level, text) values (?, ?, ?, ?)",
+                    (doc["id"], section, level, chunk),
                 )
                 conn.execute("insert into vec_chunks values (?, ?)", (cur.lastrowid, rag.to_blob(vector)))
-            print(f'{doc["dept"]:8} L{doc["level"]} {doc["title"]}: 청크 {len(chunks)}개')
     total = conn.execute("select count(*) from chunks").fetchone()[0]
     conn.close()
     print(f"RESULT=문서 {len(docs)}건, 청크 {total}개")

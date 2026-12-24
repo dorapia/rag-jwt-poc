@@ -63,11 +63,11 @@ def to_blob(vector) -> bytes:
     return np.asarray(vector, dtype=np.float32).tobytes()
 
 
-def search(conn: sqlite3.Connection, query: str, doc_ids: list[int], k: int = TOP_K) -> list[dict]:
-    """doc_ids 에 든 문서 안에서만 가까운 청크 k개를 찾는다. 권한 필터가 순위 계산보다 먼저다."""
-    if not doc_ids:
+def search(conn: sqlite3.Connection, query: str, chunk_ids: list[int], k: int = TOP_K) -> list[dict]:
+    """chunk_ids 에 든 청크 안에서만 가까운 청크 k개를 찾는다. 권한 필터가 순위 계산보다 먼저다."""
+    if not chunk_ids:
         return []
-    marks = ",".join("?" * len(doc_ids))
+    marks = ",".join("?" * len(chunk_ids))
     # shortcut: 허용된 청크 전수 비교, 청크가 수만 개를 넘으면 vec0 메타데이터 필터로 교체
     rows = conn.execute(
         f"""
@@ -76,11 +76,11 @@ def search(conn: sqlite3.Connection, query: str, doc_ids: list[int], k: int = TO
         from chunks c
         join documents d on d.id = c.doc_id
         join vec_chunks v on v.chunk_id = c.id
-        where c.doc_id in ({marks})
+        where c.id in ({marks})
         order by distance
         limit ?
         """,
-        (to_blob(embed_query(query)), *doc_ids, k),
+        (to_blob(embed_query(query)), *chunk_ids, k),
     ).fetchall()
     return [dict(r) for r in rows]
 
@@ -122,9 +122,9 @@ def cited_numbers(answer: str, source_count: int) -> list[int]:
     return sorted(n for n in numbers if 1 <= n <= source_count)
 
 
-def answer_question(conn: sqlite3.Connection, question: str, doc_ids: list[int]) -> dict:
+def answer_question(conn: sqlite3.Connection, question: str, chunk_ids: list[int]) -> dict:
     """권한 필터 검색 → Claude 답변 → 인용 번호 정리. 검색 결과가 없으면 Claude 를 부르지 않는다."""
-    sources = search(conn, question, doc_ids)
+    sources = search(conn, question, chunk_ids)
     answer = ask_claude(question, sources) if sources else NO_ANSWER
     failed = answer is None
     if failed:

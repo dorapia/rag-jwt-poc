@@ -1,12 +1,13 @@
 """Streamlit 화면: 로그인, 질문, 관리자. 데이터는 모두 API 를 통해서만 받는다."""
 from __future__ import annotations
 
+import os
 import re
 
 import requests
 import streamlit as st
 
-API = "http://127.0.0.1:8000"
+API = os.environ.get("RAG_API", "http://127.0.0.1:8000")
 
 st.set_page_config(page_title="부서·등급별 RAG PoC", layout="centered")
 
@@ -119,6 +120,39 @@ def save_user(user_id: int, field: str, key: str) -> None:
         st.session_state.admin_error = response.json().get("detail", "저장에 실패했습니다.")
 
 
+def save_level(path: str, key: str) -> None:
+    value = st.session_state[key]
+    if value is None:
+        return
+    response = api("PATCH", path, json={"level": value})
+    if not response.ok:
+        st.session_state.admin_error = response.json().get("detail", "저장에 실패했습니다.")
+
+
+def level_toggle(column, label: str, key: str, value: int, path: str, lowest: int = 1) -> None:
+    st.session_state[key] = value
+    column.segmented_control(
+        label, list(range(lowest, 4)), key=key, label_visibility="collapsed", on_change=save_level, args=(path, key)
+    )
+
+
+def document_levels() -> None:
+    st.subheader("문서·청크 보안등급")
+    st.caption("그 등급 이상인 계정만 볼 수 있습니다. 청크는 문서 등급보다 낮출 수 없습니다. 본문은 표시하지 않습니다.")
+    for doc in api("GET", "/admin/documents").json():
+        # 제목에 등급을 넣으면 문서 등급을 바꿀 때 펼친 칸이 접힌다.
+        with st.expander(f"{doc['title']} · {doc['dept']}"):
+            name, level = st.columns([3, 2], vertical_alignment="center")
+            name.markdown("**문서 전체**")
+            key = f"doc-{doc['id']}"
+            level_toggle(level, f"{doc['title']} 등급", key, doc["level"], f"/admin/documents/{doc['id']}")
+            for chunk in doc["chunks"]:
+                name, level = st.columns([3, 2], vertical_alignment="center")
+                name.markdown(escape_markdown(chunk["section"]))
+                key = f"chunk-{chunk['id']}"
+                level_toggle(level, f"{chunk['section']} 등급", key, chunk["level"], f"/admin/chunks/{chunk['id']}", lowest=doc["level"])
+
+
 def admin_page(my_name: str) -> None:
     st.subheader("사용자")
     st.caption("누르면 바로 저장되고, 그 사용자의 다음 요청부터 적용됩니다.")
@@ -149,6 +183,7 @@ def admin_page(my_name: str) -> None:
             disabled=user["username"] == my_name,  # 자기 계정은 정지할 수 없다
             on_change=save_user, args=(user["id"], "active", keys["active"]),
         )
+    document_levels()
     st.subheader("감사 로그 (최근 200건)")
     st.dataframe(api("GET", "/admin/audit").json(), hide_index=True)
 

@@ -58,30 +58,71 @@ def user_id(admin, username):
     return next(u["id"] for u in client.get("/admin/users", headers=admin).json() if u["username"] == username)
 
 
+def visible(dept, level):
+    conn = auth.connect()
+    ids = auth.allowed_chunk_ids(conn, {"dept": dept, "level": level})
+    conn.close()
+    return ids
+
+
 def test_filter_per_account():
-    docs = {d["id"]: d for d in json.loads(rag.DOCS_PATH.read_text(encoding="utf-8"))}
+    conn = auth.connect()
+    catalog = auth.catalog(conn)
+    conn.close()
+    info = {c["id"]: (d["dept"], c["level"]) for d in catalog for c in d["chunks"]}
     seen = {}
     for username, dept, level, _ in make_users.ACCOUNTS:
         result = ask(headers(username))
         sent = claude_calls[-1]  # Claude 에게 실제로 넘어간 청크
-        conn = rag.connect()
-        allowed = auth.allowed_doc_ids({"dept": dept, "level": level})
-        total = conn.execute(f"select count(*) from chunks where doc_id in ({','.join('?' * len(allowed))})", allowed).fetchone()[0]
-        conn.close()
-        assert len(sent) == len(result["sources"]) == min(rag.TOP_K, total), (username, len(sent), total)
+        assert len(sent) == len(result["sources"]) == min(rag.TOP_K, len(visible(dept, level))), username
         for s in sent:
-            doc = docs[s["doc_id"]]
-            assert doc["dept"] in ("common", dept) and level >= doc["level"], (username, doc)
+            doc_dept, need = info[s["chunk_id"]]
+            assert doc_dept in ("common", dept) and level >= need, (username, s["title"], need)
         assert all("text" not in s for s in result["sources"])
         seen[username] = {s["doc_id"] for s in sent}
     assert seen["hr1"] != seen["finance1"] != seen["dev1"]
     for dept in ("hr", "finance", "dev"):
-        sizes = [len(auth.allowed_doc_ids({"dept": dept, "level": n})) for n in (1, 2, 3)]
-        assert sizes == [2, 4, 6], sizes
-    assert auth.allowed_doc_ids({"dept": "hr", "level": 0}) == []
+        sets = [set(visible(dept, n)) for n in (1, 2, 3)]
+        assert sets[0] < sets[1] < sets[2]
+        assert set(visible(dept, 3)) == {i for i, (d, _) in info.items() if d in ("common", dept)}
+    assert visible("hr", 0) == []
     conn = rag.connect()
     assert rag.search(conn, QUESTION, []) == []
     conn.close()
+
+
+def test_chunk_and_document_levels():
+    admin = headers("admin")
+    h = headers("hr2")
+
+    def documents():
+        return client.get("/admin/documents", headers=admin).json()
+
+    def find(title, section):
+        return next(c for d in documents() if d["title"] == title for c in d["chunks"] if c["section"] == section)
+
+    # 문서는 볼 수 있어도 등급이 더 높은 절은 못 본다
+    promotion = find("인사 평가 기준", "승진 기준")
+    assert promotion["level"] == 3 and promotion["id"] not in visible("hr", 2)
+    assert client.get(f"/chunks/{promotion['id']}", headers=h).status_code == 403
+    assert all("text" not in c for d in documents() for c in d["chunks"])
+
+    goal = find("인사 평가 기준", "목표 설정")
+    path = f"/chunks/{goal['id']}"
+    assert client.get(path, headers=h).status_code == 200
+    assert client.patch(f"/admin/chunks/{goal['id']}", json={"level": 3}, headers=h).status_code == 403
+    assert client.patch(f"/admin/chunks/{goal['id']}", json={"level": 3}, headers=admin).status_code == 200
+    assert client.get(path, headers=h).status_code == 403  # 같은 토큰에 바로 반영
+    assert client.patch(f"/admin/chunks/{goal['id']}", json={"level": 2}, headers=admin).status_code == 200
+    assert client.get(path, headers=h).status_code == 200
+    assert client.patch(f"/admin/chunks/{goal['id']}", json={"level": 1}, headers=admin).status_code == 400
+
+    doc_id = next(d["id"] for d in documents() if d["title"] == "인사 평가 기준")
+    assert client.patch(f"/admin/documents/{doc_id}", json={"level": 3}, headers=admin).status_code == 200
+    assert client.get(path, headers=h).status_code == 403
+    assert client.patch(f"/admin/documents/{doc_id}", json={"level": 2}, headers=admin).status_code == 200
+    assert client.get(path, headers=h).status_code == 200
+    assert client.patch(f"/admin/documents/{doc_id}", json={"level": 4}, headers=admin).status_code == 422
 
 
 def test_bad_tokens():

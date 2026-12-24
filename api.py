@@ -118,13 +118,13 @@ def logout(user=Depends(current_user), conn=Depends(db)):
 
 
 @app.get("/me")
-def me(user=Depends(current_user)):
+def me(user=Depends(current_user), conn=Depends(db)):
     return {
         "username": user["username"],
         "dept": user["dept"],
         "level": user["level"],
         "is_admin": bool(user["is_admin"]),
-        "documents": [d["title"] for d in auth.allowed_docs(user)],
+        "documents": [d["title"] for d in auth.allowed_docs(conn, user)],
     }
 
 
@@ -145,7 +145,7 @@ def ask(body: Question, user=Depends(current_user), conn=Depends(db)):
         return {"answer": answer, "grounded": False, "sources": []}
     rag_conn = rag.connect()
     try:
-        result = rag.answer_question(rag_conn, body.question, auth.allowed_doc_ids(user))
+        result = rag.answer_question(rag_conn, body.question, auth.allowed_chunk_ids(conn, user))
     except anthropic.AnthropicError as exc:
         logging.exception("Claude API 오류")
         auth.audit(conn, "error", user["username"], error=type(exc).__name__, **who)
@@ -166,34 +166,30 @@ def ask(body: Question, user=Depends(current_user), conn=Depends(db)):
     return {"answer": result["answer"], "grounded": result["grounded"], "sources": sources}
 
 
-def readable_chunks(user, chunk_ids: list[int]) -> dict[int, str]:
+def readable_chunks(conn, user, chunk_ids: list[int]) -> dict[int, str]:
     """요청한 청크 중 지금 권한으로 볼 수 있는 것만 {id: 원문} 으로 돌려준다."""
-    doc_ids = auth.allowed_doc_ids(user)
-    if not chunk_ids or not doc_ids:
+    ids = sorted(set(chunk_ids) & set(auth.allowed_chunk_ids(conn, user)))
+    if not ids:
         return {}
-    conn = rag.connect()
+    rag_conn = rag.connect()
     try:
-        rows = conn.execute(
-            f"select id, text from chunks where id in ({','.join('?' * len(chunk_ids))}) "
-            f"and doc_id in ({','.join('?' * len(doc_ids))})",
-            (*chunk_ids, *doc_ids),
-        ).fetchall()
+        rows = rag_conn.execute(f"select id, text from chunks where id in ({','.join('?' * len(ids))})", ids).fetchall()
     finally:
-        conn.close()
+        rag_conn.close()
     return {r["id"]: r["text"] for r in rows}
 
 
 @app.get("/chunks/{chunk_id}")
-def chunk(chunk_id: int, user=Depends(current_user)):
-    found = readable_chunks(user, [chunk_id])
+def chunk(chunk_id: int, user=Depends(current_user), conn=Depends(db)):
+    found = readable_chunks(conn, user, [chunk_id])
     if chunk_id not in found:
         raise HTTPException(403, "이 청크를 볼 권한이 없습니다.")  # 없는 청크도 같은 응답
     return {"text": found[chunk_id]}
 
 
 @app.post("/access-check")
-def access_check(body: ChunkIds, user=Depends(current_user)):
-    return {"allowed": sorted(readable_chunks(user, body.chunk_ids))}
+def access_check(body: ChunkIds, user=Depends(current_user), conn=Depends(db)):
+    return {"allowed": sorted(readable_chunks(conn, user, body.chunk_ids))}
 
 
 @app.get("/admin/users")
@@ -220,6 +216,49 @@ def patch_user(user_id: int, body: UserPatch, admin=Depends(admin_user), conn=De
     if changes.get("active") is False:
         auth.revoke_user(conn, user_id)
     auth.audit(conn, "admin_update", admin["username"], target=target["username"], changes=changes)
+    return {"ok": True}
+
+
+class LevelPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: int = Field(ge=1, le=3)
+
+
+@app.get("/admin/documents")
+def documents(_admin=Depends(admin_user), conn=Depends(db)):
+    """등급 지정용 목록. 본문은 보내지 않는다. 관리자 권한은 문서 열람 권한이 아니다."""
+    return [
+        {
+            "id": d["id"], "title": d["title"], "dept": d["dept"], "level": d["level"],
+            "chunks": [{"id": c["id"], "section": c["section"], "level": c["level"]} for c in d["chunks"]],
+        }
+        for d in auth.catalog(conn)
+    ]
+
+
+@app.patch("/admin/documents/{doc_id}")
+def patch_document(doc_id: int, body: LevelPatch, admin=Depends(admin_user), conn=Depends(db)):
+    doc = next((d for d in auth.catalog(conn) if d["id"] == doc_id), None)
+    if not doc:
+        raise HTTPException(404, "없는 문서입니다.")
+    auth.set_level(conn, f"doc:{doc_id}", body.level)
+    auth.audit(conn, "doc_level", admin["username"], target=doc["title"], before=doc["level"], level=body.level)
+    return {"ok": True}
+
+
+@app.patch("/admin/chunks/{chunk_id}")
+def patch_chunk(chunk_id: int, body: LevelPatch, admin=Depends(admin_user), conn=Depends(db)):
+    found = next(((d, c) for d in auth.catalog(conn) for c in d["chunks"] if c["id"] == chunk_id), None)
+    if not found:
+        raise HTTPException(404, "없는 청크입니다.")
+    doc, target = found
+    if body.level < doc["level"]:
+        raise HTTPException(400, "청크 등급은 문서 등급보다 낮출 수 없습니다.")
+    auth.set_level(conn, target["key"], body.level)
+    auth.audit(
+        conn, "chunk_level", admin["username"], target=f"{doc['title']} / {target['section']}",
+        before=target["level"], level=body.level,
+    )
     return {"ok": True}
 
 
