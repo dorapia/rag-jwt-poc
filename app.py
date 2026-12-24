@@ -110,22 +110,45 @@ def chat_page() -> None:
         st.rerun()
 
 
-def admin_page() -> None:
+def save_user(user_id: int, field: str, key: str) -> None:
+    value = st.session_state[key]
+    if value is None:  # 선택된 토글을 다시 눌러 해제한 경우는 저장하지 않는다
+        return
+    response = api("PATCH", f"/admin/users/{user_id}", json={field: value})
+    if not response.ok:
+        st.session_state.admin_error = response.json().get("detail", "저장에 실패했습니다.")
+
+
+def admin_page(my_name: str) -> None:
     st.subheader("사용자")
-    users = api("GET", "/admin/users").json()
-    st.dataframe(users, hide_index=True)
-    target = st.selectbox("바꿀 사용자", users, format_func=lambda u: u["username"])
+    st.caption("누르면 바로 저장되고, 그 사용자의 다음 요청부터 적용됩니다.")
+    if error := st.session_state.pop("admin_error", None):
+        st.error(error)
     depts = ["common", "hr", "finance", "dev"]
-    with st.form(f"edit-{target['id']}"):
-        dept = st.selectbox("부서", depts, index=depts.index(target["dept"]))
-        level = st.selectbox("등급", [1, 2, 3], index=target["level"] - 1)
-        active = st.checkbox("사용 중 (해제하면 정지)", value=bool(target["active"]))
-        if st.form_submit_button("저장"):
-            body = {"dept": dept, "level": level, "active": active}
-            response = api("PATCH", f"/admin/users/{target['id']}", json=body)
-            if response.ok:
-                st.rerun()
-            st.error(response.json().get("detail", "저장에 실패했습니다."))
+    widths = [2, 2, 3, 1]
+    for column, title in zip(st.columns(widths), ["아이디", "부서", "등급", "사용"]):
+        column.markdown(f"**{title}**")
+    for user in api("GET", "/admin/users").json():
+        name, dept, level, active = st.columns(widths, vertical_alignment="center")
+        name.markdown(user["username"])
+        keys = {field: f"{field}-{user['id']}" for field in ("dept", "level", "active")}
+        # 화면 값은 항상 서버 값에 맞춘다
+        st.session_state[keys["dept"]] = user["dept"]
+        st.session_state[keys["level"]] = user["level"]
+        st.session_state[keys["active"]] = bool(user["active"])
+        dept.selectbox(
+            f"{user['username']} 부서", depts, key=keys["dept"], label_visibility="collapsed",
+            on_change=save_user, args=(user["id"], "dept", keys["dept"]),
+        )
+        level.segmented_control(
+            f"{user['username']} 등급", [1, 2, 3], key=keys["level"], label_visibility="collapsed",
+            on_change=save_user, args=(user["id"], "level", keys["level"]),
+        )
+        active.toggle(
+            f"{user['username']} 사용", key=keys["active"], label_visibility="collapsed",
+            disabled=user["username"] == my_name,  # 자기 계정은 정지할 수 없다
+            on_change=save_user, args=(user["id"], "active", keys["active"]),
+        )
     st.subheader("감사 로그 (최근 200건)")
     st.dataframe(api("GET", "/admin/audit").json(), hide_index=True)
 
@@ -150,6 +173,6 @@ with st.sidebar:
 
 st.title("부서·등급별 RAG PoC")
 if page == "관리자":
-    admin_page()
+    admin_page(me["username"])
 else:
     chat_page()
