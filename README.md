@@ -51,7 +51,7 @@ sequenceDiagram
 2. `.env` 의 `ANTHROPIC_API_KEY=` 뒤에 Claude API 키 입력
 3. `run.bat` 실행 후 <http://127.0.0.1:8501>
 
-계정: `hr1`~`hr3`, `finance1`~`finance3`, `dev1`~`dev3`, `admin`. 비밀번호는 모두 `demo1234!` (로컬 시연 전용).
+계정: `hr1`-`hr3`, `finance1`-`finance3`, `dev1`-`dev3`, `admin`. 비밀번호는 모두 `demo1234!` (로컬 시연 전용).
 
 해 볼 것: `hr1`, `hr3`, `dev3` 으로 "급여 테이블의 과장 연봉은 얼마야?"를 묻고 비교한다.
 `admin` 으로 `hr3` 의 등급을 낮추면 이미 받은 답변도 가려진다.

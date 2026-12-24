@@ -63,7 +63,7 @@ def login_page() -> None:
                 st.session_state.messages = []
                 st.rerun()
             st.error("아이디 또는 비밀번호가 올바르지 않거나 정지된 계정입니다.")
-    st.caption("시연 계정: hr1~hr3, finance1~finance3, dev1~dev3, admin")
+    st.caption("시연 계정: hr1-hr3, finance1-finance3, dev1-dev3, admin")
 
 
 def render_answer(index: int, message: dict) -> None:
