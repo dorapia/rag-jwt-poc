@@ -139,7 +139,11 @@ def level_toggle(column, label: str, key: str, value: int, path: str, lowest: in
 def document_levels() -> None:
     st.subheader("문서·청크 보안등급")
     st.caption("그 등급 이상인 계정만 볼 수 있습니다. 청크는 문서 등급보다 낮출 수 없습니다. 본문은 표시하지 않습니다.")
-    for doc in api("GET", "/admin/documents").json():
+    response = api("GET", "/admin/documents")
+    if not response.ok:
+        st.error(f"문서 목록을 불러오지 못했습니다({response.status_code}). API 서버를 다시 시작했는지 확인하세요.")
+        return
+    for doc in response.json():
         # 제목에 등급을 넣으면 문서 등급을 바꿀 때 펼친 칸이 접힌다.
         with st.expander(f"{doc['title']} · {doc['dept']}"):
             name, level = st.columns([3, 2], vertical_alignment="center")
